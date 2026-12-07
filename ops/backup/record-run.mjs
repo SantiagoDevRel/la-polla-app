@@ -2,9 +2,9 @@
 // ops/backup/record-run.mjs — registra una corrida en public.backup_runs (migración 117).
 //
 // Lo llaman los traps de run-backup.sh y verify-snapshots.sh (vía record_run
-// de lib.sh) al terminar, bien o mal. El cron /api/cron/backup-freshness lee
-// esas filas y avisa por correo si el backup se atrasa: si el DGX muere, la
-// falta de filas nuevas es la alerta.
+// de lib.sh) al terminar, bien o mal. Las filas quedan como bitácora
+// consultable; el correo de backup atrasado que las leía se retiró el
+// 2026-12-07.
 //
 //   node ops/backup/record-run.mjs --kind=backup --exit-code=0 \
 //     --started-at=2026-09-13T17:10:00Z --snapshot=2026-09-13-17-10.tar.zst.gpg \

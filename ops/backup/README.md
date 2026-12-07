@@ -15,11 +15,6 @@ DGX (systemd --user, cada 6 h)
   estado           ──► ~/apps/la-polla-backup/status/backup-last.json (sin datos personales)
   bitácora         ──► Supabase public.backup_runs (bien o mal, en el trap)
 
-GitHub Actions (cada hora, no depende del DGX)
-  /api/cron/backup-freshness ──► lee backup_runs; si el último backup bueno
-                                 tiene > 7 h o la última verificación > 30 h,
-                                 correo "Backup de La Polla atrasado"
-
 PC (Programador de tareas, diario)
   scp de los .gpg nuevos ──► %USERPROFILE%\Backups\la-polla\snapshots
   sha256 contra index.tsv, aviso con msg.exe si el más nuevo tiene > 8 h
@@ -132,9 +127,16 @@ falló, si el DGX tiene menos de 50 GB libres o si el snapshot más nuevo tiene
 más de 8 h. **No** se usa el bot de Telegram de admins: si ese token se
 filtrara, permitiría secuestrar las aprobaciones de pagos.
 
-### Alerta por correo de backup atrasado
+### Bitácora en `public.backup_runs`
 
-Las alertas de arriba necesitan que el DGX o el PC estén prendidos. Esta no.
+**Sin correo de backup atrasado.** El correo «Backup de La Polla atrasado»
+(`/api/cron/backup-freshness` y su workflow) se retiró el 2026-12-07 por
+orden del dueño: gastaba la cuota gratis de Resend (~27 correos al día del 17
+al 21-nov). No lo reactives sin su OK. El job de pg_cron
+`backup-freshness-hourly` (migración 124) sigue en la DB y recibe 404 cada
+hora; quitarlo requiere una migración con OK del dueño. Las alertas de arriba (unit `failed`,
+`status/*.json` y el `msg.exe` del PC) siguen; para revisar a mano, la
+consulta de abajo.
 
 1. Al terminar, bien o mal, `run-backup.sh` (`kind=backup`) y
    `verify-snapshots.sh` (`kind=verify`) llaman a `record_run`, que ejecuta
@@ -144,7 +146,7 @@ Las alertas de arriba necesitan que el DGX o el PC estén prendidos. Esta no.
    antes en `status/pending-runs/` y se borra al confirmarse: si la red sigue
    caída (o el tope mata el proceso), la próxima corrida la reenvía con sus
    fechas reales. Sin esto, un corte de red de ~20 s al final de un backup
-   bueno disparó la alerta de «atrasado» en falso (17-sep-2026). La llave va por entorno, nunca por argv; la URL
+   bueno disparó la antigua alerta de «atrasado» en falso (17-sep-2026). La llave va por entorno, nunca por argv; la URL
    debe ser `https` (o `http` a 127.0.0.1 para pruebas).
 2. La fila lleva solo `status` (`ok`/`failed`), fechas, nombre del snapshot,
    bytes, tablas, filas, cuentas, objetos de Storage, commit del runner y el
@@ -154,25 +156,14 @@ Las alertas de arriba necesitan que el DGX o el PC estén prendidos. Esta no.
    `status/*.json` como `run_recorded`: `ok`, `skipped_no_credentials` (falló
    antes de leer el env), `failed_http_<status>[_<código>]`, `failed_network`,
    `failed_timeout`…
-4. `.github/workflows/backup-freshness.yml` llama cada hora (minuto 17) a
-   `/api/cron/backup-freshness`. Si el último backup bueno tiene más de
-   `BACKUP_MAX_AGE_HOURS` (7) o la última verificación buena más de
-   `BACKUP_VERIFY_MAX_AGE_HOURS` (30), o no hay filas, manda un correo a
-   `ADMIN_ALERT_EMAIL` (o `FEEDBACK_NOTIFY_EMAIL`) con asunto «Backup de La
-   Polla atrasado», el último fallo y qué revisar. Se repite cada hora mientras
-   siga atrasado. Si Resend rechaza el envío, la ruta responde 502 y el
-   workflow falla (GitHub también avisa).
+4. Un backup **degradado** (código 4) o con poco disco (código 3) se registra
+   como `failed`.
 
-Umbrales: el backup corre cada 6 h, así que 7 h deja una hora de margen; un
-backup **degradado** (código 4) o con poco disco (código 3) se registra como
-`failed` y, si persiste, también dispara la alerta.
+Revisar a mano (el backup corre cada 6 h y la verificación una vez al día):
 
-Primera verificación: mientras no exista **ninguna** fila `kind=verify` (ni
-buena ni fallida) y el **primer** backup bueno tenga 30 h o menos, la
-verificación queda «pendiente» y no dispara el correo (el timer corre a las
-03:40, no cuando se activa el runner). El margen se cuenta desde el primer
-backup y no desde el último: si la verificación nunca arranca, a las 30 h
-avisa. Una verificación fallida no tiene margen.
+```sql
+SELECT kind, status, max(finished_at) FROM public.backup_runs GROUP BY 1, 2;
+```
 
 Probar sin tocar producción:
 
@@ -183,26 +174,6 @@ RECORD_RUN_TEST_SERVICE_KEY=<service key local> RECORD_RUN_TEST_ANON_KEY=<anon k
   bash ops/backup/test-record-run.sh          # + inserts reales contra Supabase local (migración 117 aplicada)
 RECORD_RUN_DRY=1 node ops/backup/record-run.mjs --kind=backup --exit-code=0   # imprime el JSON, no envía
 ```
-
-Orden para activarla:
-
-1. Migración 117 en producción.
-2. Runner del DGX en el commit que trae `record-run.mjs`.
-3. Corridas manuales de los dos tipos, en este orden:
-   ```bash
-   systemctl --user start la-polla-backup.service
-   systemctl --user start la-polla-backup-verify.service
-   ```
-4. Confirmar que hay una fila buena de cada tipo antes de mergear:
-   ```sql
-   SELECT kind, status, max(finished_at) FROM public.backup_runs GROUP BY 1, 2;
-   ```
-   Deben aparecer `backup | ok` y `verify | ok`.
-5. Merge del workflow.
-
-Al revés, el correo llega cada hora por "no hay filas". Si solo existe el
-backup, la ruta espera la primera verificación hasta 30 h (ver arriba), pero
-correr las dos a mano deja la alerta probada de punta a punta desde el inicio.
 
 ### Actualizar el runner
 

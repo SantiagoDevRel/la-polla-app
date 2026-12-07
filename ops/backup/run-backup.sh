@@ -10,8 +10,8 @@
 #
 # Sale con código ≠ 0 ante cualquier fallo, así el timer queda "failed" y se
 # ve en `systemctl --user --failed` y en status/backup-last.json. La fila de
-# backup_runs alimenta /api/cron/backup-freshness, que avisa por correo si no
-# hay un backup bueno en 7 h (aunque el DGX esté apagado).
+# backup_runs queda como bitácora consultable (el correo de backup atrasado se
+# retiró el 2026-12-07).
 #
 # Configuración (nada de esto vive en el repo, que es público):
 #   ~/.config/la-polla-backup/env   chmod 600, dueño = este usuario
@@ -58,7 +58,7 @@ on_exit() {
     rm -f -- "$TMP_OUT"
   fi
   if [[ $code -ne 0 && -z "$EXIT_REASON" ]]; then EXIT_REASON="falló en la fase: $PHASE"; fi
-  # Bitácora en Supabase (public.backup_runs) para la alerta de backup atrasado.
+  # Bitácora en Supabase (public.backup_runs) como bitácora consultable.
   # Solo conteos y el motivo que arma este script; si falla, queda en el JSON
   # de estado y el código de salida no cambia.
   local recorded err_text=""

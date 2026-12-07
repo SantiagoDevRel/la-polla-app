@@ -31,8 +31,7 @@ NEWEST=""
 on_exit() {
   local code=$?
   if [[ $code -ne 0 && -z "$REASON" ]]; then REASON="falló en la fase: $PHASE"; fi
-  # Bitácora en public.backup_runs (kind=verify): /api/cron/backup-freshness
-  # avisa si no hay una verificación buena en 30 h. No cambia el código de salida.
+  # Bitácora en public.backup_runs (kind=verify). No cambia el código de salida.
   local recorded err_text=""
   if [[ $code -ne 0 ]]; then err_text="fase $PHASE: $REASON"; fi
   recorded="$(record_run --kind=verify --exit-code="$code" --started-at="$STARTED_AT" \

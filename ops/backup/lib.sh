@@ -45,7 +45,7 @@ LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # record_run --kind=… --exit-code=… [--started-at=… --snapshot=… --bytes=… --tables=…
 #            --rows=… --auth-users=… --storage-objects=… --runner-commit=… --error=…]
 # Inserta la corrida en public.backup_runs (record-run.mjs, migración 117) para
-# que /api/cron/backup-freshness pueda avisar si el backup se atrasa.
+# dejar bitácora consultable de cada corrida (sin correo desde 2026-12-07).
 # Usar SIEMPRE la forma --opción=valor. Imprime una palabra (ok, dry_run,
 # skipped_*, failed_*) y devuelve 0 siempre: registrar nunca cambia el código
 # de salida del backup. Tope de 90 s aunque la red se cuelgue. Con BACKUP_HOME,
